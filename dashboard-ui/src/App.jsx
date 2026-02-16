@@ -6,7 +6,7 @@ function App() {
   const [data, setData] = useState([]);
   const [isAnomaly, setIsAnomaly] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState('connecting');
-  const [wsUrl, setWsUrl] = useState('ws://127.0.0.1:8000/ws');
+  const [wsUrl, setWsUrl] = useState('wss://market-watch-hy1h.onrender.com/ws');
 
   useEffect(() => {
     let socket;

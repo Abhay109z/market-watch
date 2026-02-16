@@ -1,6 +1,6 @@
 fastapi
 uvicorn
-kafka-python
+psycopg2-binary
+sqlalchemy
 yfinance
-numpy
-websockets
+pandas

@@ -1,11 +1,12 @@
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from kafka import KafkaConsumer
-from kafka.errors import NoBrokersAvailable
 import json
 import asyncio
 import random
 import time
+import pandas as pd
+import yfinance as yf
+from datetime import datetime
 
 app = FastAPI()
 
@@ -19,64 +20,50 @@ app.add_middleware(
 )
 
 # ---------------------------------------------------------
-# KAFKA SETUP & SIMULATION FALLBACK
+# DATABASE / SIMULATION LOGIC
 # ---------------------------------------------------------
 
-SIMULATION_MODE = False
-consumer = None
+# In a real scenario, this would connect to PostgreSQL using SQLAlchemy.
+# For this demo/containerization, we'll keep it simple with simulation + optional yfinance fetching.
 
-try:
-    consumer = KafkaConsumer(
-        'market_data',
-        bootstrap_servers=['localhost:9092'],
-        value_deserializer=lambda x: json.loads(x.decode('utf-8')),
-        auto_offset_reset='latest',
-        enable_auto_commit=True,
-        consumer_timeout_ms=1000 # Don't block indefinitely
-    )
-    print("✅ Connected to Kafka successfully!")
-except Exception: # Fallback to simulation for smooth demo
-    print("⚠️  Kafka not available or skipped. Switching to SIMULATION MODE.")
-    SIMULATION_MODE = True
-# Force Simulation for smoother demo consistency
-SIMULATION_MODE = True
+# Global state to hold the latest price
+current_price = 202800.00
+last_update_time = time.time()
+
+def fetch_live_price():
+    """Optional: Fetch real price from Yahoo Finance if needed."""
+    try:
+        data = yf.download("GC=F", period="1d", interval="1m", progress=False)
+        if not data.empty:
+            return data['Close'].iloc[-1]
+    except Exception as e:
+        print(f"Error fetching yfinance data: {e}")
+    return None
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
+    global current_price
     await websocket.accept()
     print("🚀 Dashboard Connected")
     
     try:
-
-        current_sim_price = 202800.00
         while True:
-            if SIMULATION_MODE:
-                # --- SIMULATION LOGIC ---
-                # Generate smooth Random Walk data
-                # Random Walk: Change by -50 to +50 INR
-                change = random.uniform(-50, 50)
-                current_sim_price += change
-                
-                payload = {
-                    "symbol": "GOLD",
-                    "price": round(current_sim_price, 2),
-                    "timestamp": time.time(),
-                    "currency": "INR"
-                }
-                print(f"🔮 [SIMULATION] Sending: {payload}")
-                await websocket.send_json(payload)
-                await asyncio.sleep(1) # Faster updates (1s) for smoother feel
+            # --- SIMULATION LOGIC ---
+            # Generate smooth Random Walk data
+            # Random Walk: Change by -50 to +50 INR
+            change = random.uniform(-50, 50)
+            current_price += change
             
-            else:
-                # --- KAFKA LOGIC ---
-                if consumer:
-                    message_pack = consumer.poll(timeout_ms=500)
-                    for tp, messages in message_pack.items():
-                        for message in messages:
-                            print(f"📡 [KAFKA] Sending: {message.value}")
-                            await websocket.send_json(message.value)
-                
-                await asyncio.sleep(0.1) 
+            # Occasionally valid data format:
+            payload = {
+                "symbol": "GOLD",
+                "price": round(current_price, 2),
+                "timestamp": time.time(),
+                "currency": "INR"
+            }
+            # print(f"🔮 [DATA] Sending: {payload}")
+            await websocket.send_json(payload)
+            await asyncio.sleep(1) # Faster updates (1s) for smoother feel
                 
     except WebSocketDisconnect:
         print("🔌 Client disconnected")
