@@ -1,0 +1,5 @@
+outs:
+- md5: 07e75c21362c6f2f0ec20ef633e185a6
+  size: 68
+  hash: md5
+  path: gold_prices.csv
