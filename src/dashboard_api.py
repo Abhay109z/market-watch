@@ -2,68 +2,51 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 import json
 import asyncio
-import random
+import threading
 import time
-import pandas as pd
-import yfinance as yf
-from datetime import datetime
+
+# Import shared state and producer loop
+# Assuming running from root as: python -m src.dashboard_api OR uvicorn src.dashboard_api:app
+try:
+    import src.producer as producer_module
+except ImportError:
+    # Fallback if running directly from src folder
+    import producer as producer_module
 
 app = FastAPI()
 
-# Allow the React app (port 5173) to talk to FastAPI (port 8000)
+# Enable CORS for your Vercel URL
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["https://market-watch-523o.vercel.app", "http://localhost:5173"], # Add Vercel URL and Localhost
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# ---------------------------------------------------------
-# DATABASE / SIMULATION LOGIC
-# ---------------------------------------------------------
-
-# In a real scenario, this would connect to PostgreSQL using SQLAlchemy.
-# For this demo/containerization, we'll keep it simple with simulation + optional yfinance fetching.
-
-# Global state to hold the latest price
-current_price = 202800.00
-last_update_time = time.time()
-
-def fetch_live_price():
-    """Optional: Fetch real price from Yahoo Finance if needed."""
-    try:
-        data = yf.download("GC=F", period="1d", interval="1m", progress=False)
-        if not data.empty:
-            return data['Close'].iloc[-1]
-    except Exception as e:
-        print(f"Error fetching yfinance data: {e}")
-    return None
+@app.on_event("startup")
+async def startup_event():
+    # Start the producer in the background so it fetches data while the API runs
+    print("🚀 Cloud Producer Starting...")
+    threading.Thread(target=producer_module.start_production_loop, daemon=True).start()
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
-    global current_price
     await websocket.accept()
     print("🚀 Dashboard Connected")
     
     try:
         while True:
-            # --- SIMULATION LOGIC ---
-            # Generate smooth Random Walk data
-            # Random Walk: Change by -50 to +50 INR
-            change = random.uniform(-50, 50)
-            current_price += change
-            
-            # Occasionally valid data format:
-            payload = {
-                "symbol": "GOLD",
-                "price": round(current_price, 2),
-                "timestamp": time.time(),
-                "currency": "INR"
-            }
-            # print(f"🔮 [DATA] Sending: {payload}")
-            await websocket.send_json(payload)
-            await asyncio.sleep(1) # Faster updates (1s) for smoother feel
+            # Check if we have real data from the producer
+            if producer_module.latest_data:
+                payload = producer_module.latest_data
+                # print(f"🔮 [DATA] Sending Real Data: {payload}")
+                await websocket.send_json(payload)
+            else:
+                # Send a "waiting" or "initial" packet if no data yet
+                await websocket.send_json({"symbol": "GOLD", "price": 0, "status": "waiting", "timestamp": time.time()})
+                
+            await asyncio.sleep(1) # Send updates every second
                 
     except WebSocketDisconnect:
         print("🔌 Client disconnected")

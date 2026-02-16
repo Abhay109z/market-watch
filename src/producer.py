@@ -4,6 +4,7 @@ import json
 from kafka import KafkaProducer
 
 # Initialize Kafka Producer
+producer = None
 try:
     producer = KafkaProducer(
         bootstrap_servers=['localhost:9092'],
@@ -11,10 +12,13 @@ try:
     )
     print("Connected to Kafka successfully!")
 except Exception as e:
-    print(f"Could not connect to Kafka: {e}")
-    exit(1)
+    print(f"⚠️ Kafka not available: {e} (Running in Local/Global Variable Mode)")
 
-def stream_gold_prices():
+# Global variable to store latest data for API access (bypassing Kafka if needed)
+latest_data = None
+
+def start_production_loop():
+    global latest_data
     print("Starting Gold Price Stream... (Press Ctrl+C to stop)")
     while True:
         try:
@@ -38,13 +42,20 @@ def stream_gold_prices():
                 "currency": "INR"
             }
             
-            producer.send('market_data', payload)
-            print(f"✅ Sent: ₹{price_inr} ({payload['timestamp']})")
+            # Update global variable (The "Handshake" component for API)
+            latest_data = payload
+
+            # Send to Kafka if available
+            if producer:
+                producer.send('market_data', payload)
+                print(f"✅ Sent to Kafka: ₹{price_inr}")
+            else:
+                print(f"🔄 Updated Global State: ₹{price_inr}")
             
         except Exception as e:
             print(f"Error: {e}")
             
-        time.sleep(10) # Testing every 10 seconds
+        time.sleep(10) # Fetch every 10 seconds
 
 if __name__ == "__main__":
-    stream_gold_prices()
+    start_production_loop()
