@@ -46,7 +46,7 @@ async def websocket_endpoint(websocket: WebSocket):
                 # Send a "waiting" or "initial" packet if no data yet
                 await websocket.send_json({"symbol": "GOLD", "price": 0, "status": "waiting", "timestamp": time.time()})
                 
-            await asyncio.sleep(1) # Send updates every second
+            await asyncio.sleep(0.5) # Send updates every 500ms to match producer speed
                 
     except WebSocketDisconnect:
         print("🔌 Client disconnected")

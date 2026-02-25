@@ -6,17 +6,23 @@ function App() {
   const [data, setData] = useState([]);
   const [isAnomaly, setIsAnomaly] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState('connecting');
-  const [wsUrl, setWsUrl] = useState('wss://market-watch-hy1h.onrender.com/ws');
+  const [wsUrl, setWsUrl] = useState('ws://localhost:8000/ws'); // Default to local
+  const [currency, setCurrency] = useState('INR');
 
   useEffect(() => {
     let socket;
     let reconnectTimer;
 
     const connect = () => {
-      socket = new WebSocket(wsUrl);
+      // Try to detect if we're on local or production
+      const url = window.location.hostname === 'localhost' 
+        ? 'ws://localhost:8000/ws' 
+        : 'wss://market-watch-hy1h.onrender.com/ws';
+      
+      socket = new WebSocket(url);
 
       socket.onopen = () => {
-        console.log("✅ WebSocket Connected");
+        console.log("✅ WebSocket Connected to", url);
         setConnectionStatus('connected');
       };
 
@@ -35,6 +41,7 @@ function App() {
       socket.onmessage = (event) => {
         try {
           const marketData = JSON.parse(event.data);
+          if (marketData.currency) setCurrency(marketData.currency);
 
           setData(prevData => {
             // Anomaly Detection Logic (Simple Frontend Check)
@@ -51,6 +58,7 @@ function App() {
             const newData = [...prevData, {
               time: new Date(marketData.timestamp * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
               price: marketData.price,
+              price_usd: marketData.price_usd,
               rawTime: marketData.timestamp
             }].slice(-50); // Keep last 50 points for smoother graph
 
@@ -68,9 +76,10 @@ function App() {
       if (socket) socket.close();
       clearTimeout(reconnectTimer);
     };
-  }, [wsUrl]);
+  }, []);
 
   const currentPrice = data.length > 0 ? data[data.length - 1].price : 0;
+  const currentPriceUSD = data.length > 0 ? data[data.length - 1].price_usd : 0;
   const previousPrice = data.length > 1 ? data[data.length - 2].price : currentPrice;
   const priceChange = currentPrice - previousPrice;
   // Calculate High/Low stats
@@ -80,6 +89,10 @@ function App() {
 
   const isPositive = priceChange >= 0;
   const chartColor = isPositive ? '#22c55e' : '#ef4444'; // Green or Red
+
+  const formatPrice = (val) => {
+    return `₹${val.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+  };
 
   return (
     <div className="min-h-screen bg-[#020617] text-slate-100 font-sans selection:bg-blue-500/30 overflow-x-hidden flex flex-col">
@@ -91,7 +104,7 @@ function App() {
           <span className="mx-4 text-sm text-green-400 font-mono">NIFTY 50 ▲ 22,150.00</span>
           <span className="mx-4 text-sm text-red-400 font-mono">SENSEX ▼ 73,050.20</span>
           <span className="mx-4 text-sm text-blue-400 font-mono">GOLD (MCX) ▲ {currentPrice ? `₹${currentPrice.toFixed(0)}` : '---'}</span>
-          <span className="mx-4 text-sm text-yellow-400 font-mono">USD/INR ▲ 83.15</span>
+          <span className="mx-4 text-sm text-yellow-400 font-mono">USD/INR ▲ 84.50</span>
           <span className="mx-4 text-sm text-slate-400 font-bold"> | BREAKING: GOLD HITS NEW 52-WEEK HIGH | </span>
           {/* Duplicate for seamless loop */}
           <span className="mx-4 text-sm text-slate-400 font-bold">🔴 LIVE MARKET DATA</span>
@@ -137,18 +150,17 @@ function App() {
             {/* Price Card */}
             <div className={`bg-slate-900/50 backdrop-blur-xl p-6 rounded-3xl border transition-all duration-500 shadow-xl group ${isPositive ? 'border-green-500/20 hover:border-green-500/40' : 'border-red-500/20 hover:border-red-500/40'}`}>
               <div className="flex justify-between items-start mb-4">
-                <p className="text-slate-400 text-xs font-bold uppercase tracking-widest">Gold Price (INR)</p>
+                <p className="text-slate-400 text-xs font-bold uppercase tracking-widest">Gold Price (MCX)</p>
                 <div className={`p-2 rounded-lg transition-colors duration-300 ${isPositive ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>
                   {isPositive ? <TrendingUp size={20} /> : <TrendingUp size={20} className="rotate-180" />}
                 </div>
               </div>
-              <p className={`text-2xl md:text-3xl font-mono font-bold tracking-tighter transition-colors duration-300 ${isPositive ? 'text-green-50 text-shadow-green' : 'text-red-50 text-shadow-red'}`}
-                title={data.length > 0 ? `₹${data[data.length - 1].price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '---'}>
-                {data.length > 0 ? `₹${data[data.length - 1].price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '---'}
+              <p className={`text-2xl md:text-3xl font-mono font-bold tracking-tighter transition-colors duration-300 ${isPositive ? 'text-green-50 text-shadow-green' : 'text-shadow-red text-red-50'}`}>
+                {data.length > 0 ? formatPrice(currentPrice) : '---'}
               </p>
               <div className="mt-4 flex items-center gap-2 text-sm">
                 <span className={`${isPositive ? 'text-green-400' : 'text-red-400'} font-medium`}>
-                  {priceChange > 0 ? '+' : ''}{priceChange.toFixed(2)}
+                  {priceChange > 0 ? '+' : ''}{priceChange.toFixed(0)}
                 </span>
                 <span className="text-slate-500">since last update</span>
               </div>
@@ -158,11 +170,11 @@ function App() {
             <div className="grid grid-cols-2 gap-4">
               <div className="bg-slate-900/40 p-4 rounded-2xl border border-slate-800/80">
                 <p className="text-slate-500 text-xs uppercase font-bold mb-1">Day High</p>
-                <p className="text-lg font-mono text-green-400">₹{maxPrice.toFixed(0)}</p>
+                <p className="text-lg font-mono text-green-400">{formatPrice(maxPrice)}</p>
               </div>
               <div className="bg-slate-900/40 p-4 rounded-2xl border border-slate-800/80">
                 <p className="text-slate-500 text-xs uppercase font-bold mb-1">Day Low</p>
-                <p className="text-lg font-mono text-red-400">₹{minPrice.toFixed(0)}</p>
+                <p className="text-lg font-mono text-red-400">{formatPrice(minPrice)}</p>
               </div>
             </div>
 
@@ -195,15 +207,15 @@ function App() {
           </div>
 
           {/* Graph Column */}
-          <div className="lg:col-span-3 bg-slate-900/50 backdrop-blur-md p-4 md:p-6 rounded-3xl border border-slate-800 shadow-2xl relative overflow-hidden order-1 lg:order-2 h-[400px] md:h-auto flex flex-col">
+          <div className="lg:col-span-3 bg-slate-900/50 backdrop-blur-md p-4 md:p-6 rounded-3xl border border-slate-800 shadow-2xl relative overflow-hidden order-1 lg:order-2 min-h-[400px] flex flex-col">
             <div className={`absolute top-0 left-0 w-full h-1 bg-gradient-to-r opacity-50 transition-colors duration-1000 ${isPositive ? 'from-green-500 via-emerald-500 to-green-500' : 'from-red-500 via-orange-500 to-red-500'}`} />
 
-            <div className="flex justify-between items-center mb-6 md:mb-8">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 md:mb-8">
               <h3 className="text-lg md:text-xl font-semibold text-white flex items-center gap-2">
                 <Activity size={20} className={isPositive ? "text-green-400" : "text-red-400"} />
                 Live Market Stream
               </h3>
-              <div className="flex gap-2 items-center">
+              <div className="flex gap-2 items-center self-end sm:self-auto">
                 <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
                 <span className="text-xs text-slate-400 uppercase font-bold tracking-wider">Live</span>
               </div>
@@ -222,27 +234,29 @@ function App() {
                   <XAxis
                     dataKey="time"
                     stroke="#64748b"
-                    fontSize={12}
+                    fontSize={10}
                     tickMargin={10}
                     tickFormatter={(val) => val}
-                    minTickGap={30}
+                    minTickGap={20}
                   />
                   <YAxis
                     domain={['auto', 'auto']}
                     stroke="#64748b"
-                    fontSize={12}
+                    fontSize={10}
                     tickFormatter={(val) => `₹${val}`}
-                    width={80}
+                    width={50}
+                    tickMargin={5}
                   />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: 'rgba(15, 23, 42, 0.9)',
-                      border: `1px solid ${chartColor}33`, // Transparent border based on color
+                      border: `1px solid ${chartColor}33`, 
                       borderRadius: '12px',
                       boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.5)'
                     }}
                     itemStyle={{ color: chartColor }}
                     labelStyle={{ color: '#94a3b8', marginBottom: '0.5rem' }}
+                    formatter={(val) => [formatPrice(val), 'Price']}
                   />
                   <Area
                     type="monotone"
