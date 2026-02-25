@@ -8,10 +8,12 @@ import time
 # Import shared state and producer loop
 # Assuming running from root as: python -m src.dashboard_api OR uvicorn src.dashboard_api:app
 try:
-    import src.producer as producer_module
-except ImportError:
-    # Fallback if running directly from src folder
-    import producer as producer_module
+    from . import producer as producer_module
+except (ImportError, ValueError):
+    try:
+        import src.producer as producer_module
+    except ImportError:
+        import producer as producer_module
 
 app = FastAPI()
 
