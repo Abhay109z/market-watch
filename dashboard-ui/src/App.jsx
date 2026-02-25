@@ -3,7 +3,21 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { Activity, AlertTriangle, TrendingUp, ShieldCheck, Zap, BarChart3 } from 'lucide-react';
 
 function App() {
-  const [data, setData] = useState([]);
+  const [data, setData] = useState(() => {
+    // Seed initial data to avoid a flat line on startup
+    const initialData = [];
+    const basePrice = 164000;
+    const now = Date.now() / 1000;
+    for (let i = 49; i >= 0; i--) {
+      initialData.push({
+        time: new Date((now - i * 0.5) * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        price: basePrice + Math.random() * 200 - 100,
+        price_usd: 5200 + Math.random() * 5 - 2.5,
+        rawTime: now - i * 0.5
+      });
+    }
+    return initialData;
+  });
   const [isAnomaly, setIsAnomaly] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState('connecting');
   const [wsUrl, setWsUrl] = useState('ws://localhost:8000/ws'); // Default to local
