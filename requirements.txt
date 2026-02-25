@@ -4,3 +4,6 @@ psycopg2-binary
 sqlalchemy
 yfinance
 pandas
+numpy
+kafka-python
+websockets
